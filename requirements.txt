@@ -1,0 +1,28 @@
+# Core agent orchestration
+nvidia-nat
+
+# NVIDIA NIM / OpenAI-compatible inference
+openai
+
+# Data tools
+arxiv
+requests
+
+# Data processing
+pandas
+
+# Excel generation
+openpyxl
+
+# Streamlit dashboard
+streamlit
+plotly
+
+# Web search
+duckduckgo-search
+
+# Data validation
+pydantic>=2.0
+
+# Environment variables
+python-dotenv
