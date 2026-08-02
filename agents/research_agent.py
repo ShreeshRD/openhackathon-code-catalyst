@@ -1,8 +1,11 @@
 import os
 from datetime import datetime, timezone
 import requests
+import xml.etree.ElementTree as ET
+import config
 
 NEWSAPI_URL = "https://newsapi.org/v2/everything"
+ARXIV_URL = "http://export.arxiv.org/api/query"
 
 
 def get_mock_news(query: str) -> list[dict]:
@@ -29,11 +32,7 @@ def get_mock_news(query: str) -> list[dict]:
 
 
 def fetch_news(query: str) -> list[dict]:
-    """Fetch news items from NewsAPI for a given query string.
-
-    Returns a list of dicts with keys:
-    headline, summary, source_url, source_name, fetched_at, is_mock.
-    """
+    """Fetch news items from NewsAPI for a given query string."""
     api_key = os.environ.get("NEWSAPI_KEY")
     if not api_key:
         return get_mock_news(query)
@@ -70,9 +69,6 @@ def fetch_news(query: str) -> list[dict]:
             source_info = art.get("source") or {}
             source_name = source_info.get("name") or "NewsAPI"
 
-            if not headline and not summary:
-                continue
-
             items.append({
                 "headline": headline,
                 "summary": summary,
@@ -82,7 +78,46 @@ def fetch_news(query: str) -> list[dict]:
                 "is_mock": False,
             })
 
-        return items if items else get_mock_news(query)
-
+        return items
     except Exception:
         return get_mock_news(query)
+
+
+def fetch_arxiv(query: str) -> list[dict]:
+    """Fetch research items from arXiv for a given query string."""
+    try:
+        params = {
+            "search_query": f"all:{query}",
+            "start": 0,
+            "max_results": 5,
+            "sortBy": "submittedDate",
+            "sortOrder": "descending",
+        }
+        response = requests.get(ARXIV_URL, params=params, timeout=10)
+        if response.status_code != 200:
+            return []
+
+        root = ET.fromstring(response.content)
+        # arXiv namespaces
+        ns = {"atom": "http://www.w3.org/2005/Atom"}
+        entries = root.findall("atom:entry", ns)
+        
+        now = datetime.now(timezone.utc).isoformat()
+        items = []
+        for entry in entries:
+            title = entry.find("atom:title", ns).text.strip().replace("\n", " ")
+            summary = entry.find("atom:summary", ns).text.strip().replace("\n", " ")
+            link = entry.find("atom:id", ns).text.strip()
+            
+            items.append({
+                "headline": title,
+                "summary": summary,
+                "source_url": link,
+                "source_name": "arxiv",
+                "fetched_at": now,
+                "is_mock": False,
+            })
+            
+        return items
+    except Exception:
+        return []

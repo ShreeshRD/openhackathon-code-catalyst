@@ -2,3 +2,6 @@
 __pycache__/
 agents/__pycache__/
 .venv/
+
+.env
+.env.*

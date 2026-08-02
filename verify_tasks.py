@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 import config
 import data_store
-from agents import stock_fetcher, research_agent
+from agents import stock_fetcher, research_agent, synthesis_agent
 
 
 def main():
@@ -87,7 +87,87 @@ def main():
         assert isinstance(item["is_mock"], bool)
     print("Task 4 OK\n")
 
-    print("All tasks 1-4 verified.")
+    # ---- Task 5: research_agent.py (arXiv) ----
+    print("=== Task 5: research_agent.py (arXiv) ===")
+    query = "AI agents"
+    items = research_agent.fetch_arxiv(query)
+    sources_used = list({item["source_name"] for item in items})
+    has_mock = any(item.get("is_mock", False) for item in items)
+    contract = {
+        "stage": "research_agent",
+        "sub_area": query,
+        "status": "partial" if has_mock else ("ok" if items else "failed"),
+        "items_returned": len(items),
+        "sources_used": sources_used,
+        "sources_failed": ["arxiv"] if not items else [],
+        "sample": items,
+    }
+    print(json.dumps(contract, indent=2))
+    assert len(items) > 0, "fetch_arxiv returned no items"
+    expected_keys = {"headline", "summary", "source_url", "source_name", "fetched_at", "is_mock"}
+    for item in items:
+        assert set(item.keys()) == expected_keys, f"Item keys mismatch: {item.keys()}"
+        assert item["source_name"] == "arxiv"
+        assert item["is_mock"] is False
+    print("Task 5 OK\n")
+
+    # ---- Task 6: synthesis_agent.py ----
+    print("=== Task 6: synthesis_agent.py ===")
+    fd2, db_path2 = tempfile.mkstemp(suffix=".db")
+    os.close(fd2)
+    try:
+        data_store.init_db(db_path2)
+        data_store.insert_sub_area("ai_agents", "AI Agents", "AI agent companies", db_path2)
+        data_store.insert_company("MSFT", "ai_agents", "Microsoft Corporation", db_path2)
+        data_store.insert_company("GOOGL", "ai_agents", "Alphabet Inc.", db_path2)
+
+        now = datetime.now(timezone.utc).isoformat()
+        fake_items = [
+            {"headline": "Microsoft launches new AI agent platform",
+             "summary": "Microsoft Corporation unveiled a new agent framework.",
+             "source_url": "https://example.com/1", "source_name": "test",
+             "fetched_at": now, "is_mock": False},
+            {"headline": "Microsoft launches new AI agent platform today",
+             "summary": "Microsoft Corp unveiled a new agent framework today.",
+             "source_url": "https://example.com/2", "source_name": "test",
+             "fetched_at": now, "is_mock": False},
+            {"headline": "Alphabet advances quantum research",
+             "summary": "Alphabet Inc. published new quantum computing results.",
+             "source_url": "https://example.com/3", "source_name": "test",
+             "fetched_at": now, "is_mock": False},
+            {"headline": "Open source AI tools gain traction",
+             "summary": "Community-driven AI tools are seeing rapid adoption.",
+             "source_url": "https://example.com/4", "source_name": "test",
+             "fetched_at": now, "is_mock": False},
+            {"headline": "Alphabet advances quantum research efforts",
+             "summary": "Alphabet released new quantum computing findings.",
+             "source_url": "https://example.com/5", "source_name": "test",
+             "fetched_at": now, "is_mock": False},
+        ]
+
+        company_map = {"Microsoft Corporation": "MSFT", "Alphabet Inc.": "GOOGL"}
+        result = synthesis_agent.synthesize(fake_items, "ai_agents", company_map, db_path2)
+
+        deduped_count = len(fake_items) - len(result)
+        output = {
+            "input_count": len(fake_items),
+            "output_count": len(result),
+            "deduped_count": deduped_count,
+            "items": result,
+        }
+        print(json.dumps(output, indent=2))
+        assert len(result) < len(fake_items), "expected some items to be deduped"
+        assert any(item["company_id"] == "MSFT" for item in result), "expected MSFT tag"
+        assert any(item["company_id"] == "GOOGL" for item in result), "expected GOOGL tag"
+        assert any(item["company_id"] is None for item in result), "expected untagged item"
+
+        db_rows = data_store.get_news_items(db_path2)
+        assert len(db_rows) == len(result), f"DB has {len(db_rows)} rows, expected {len(result)}"
+        print("Task 6 OK\n")
+    finally:
+        os.unlink(db_path2)
+
+    print("All tasks 1-6 verified.")
 
 
 if __name__ == "__main__":
